@@ -2,6 +2,15 @@
 
 Plataforma full-stack (SaaS multi-tenant) para gestão de clínicas odontológicas, com controle de permissões por perfil: a dona da clínica acompanha toda a operação (equipe, pacientes, agenda e indicadores), enquanto cada dentista acessa apenas os próprios pacientes e a própria agenda.
 
+### Acesso em Produção
+
+- **Aplicação Web (Vercel):** [https://clareia-dun.vercel.app/](https://clareia-dun.vercel.app/)
+- **Vídeos no repositório:**
+  - [clareia-demo.mp4](clareia-demo.mp4) — demonstração navegada da aplicação (landing, login, visão geral, cadastro de paciente, agenda com criação e confirmação de consulta, equipe e configurações)
+  - [clareia-pitch.mp4](clareia-pitch.mp4) — apresentação/pitch do MVP
+
+> **Nota sobre cold start:** o backend de produção roda no plano gratuito do Render e entra em hibernação após inatividade. Por isso, a primeira requisição de autenticação ou cadastro pode levar cerca de **30 a 60 segundos** para responder enquanto o serviço desperta.
+
 ---
 
 ## Funcionalidades
@@ -35,6 +44,11 @@ Plataforma full-stack (SaaS multi-tenant) para gestão de clínicas odontológic
 - **Springdoc OpenAPI (Swagger UI)** + erros padronizados **RFC 7807 (`ProblemDetail`)**
 - **Docker** + **Docker Compose**
 
+### Infraestrutura & Deploy (Produção)
+- **Frontend:** **Vercel** (`frontend/vercel.json` com rewrite SPA para `/index.html`)
+- **Backend:** **Render** (container Docker via `backend/Dockerfile`, JVM otimizada para baixa memória e porta dinâmica `${PORT}`)
+- **Banco de Dados:** **Neon** (PostgreSQL 16 serverless com pool Hikari ajustado via `DB_POOL_MAX_SIZE` e `DB_POOL_MIN_IDLE`)
+
 ---
 
 ## Estrutura do Repositório
@@ -43,8 +57,10 @@ Plataforma full-stack (SaaS multi-tenant) para gestão de clínicas odontológic
 clareia/
 ├── .env-example               # Modelo de variáveis de ambiente (valores fictícios)
 ├── docker-compose.yml         # PostgreSQL 16 + Backend Spring Boot
+├── clareia-demo.mp4           # Vídeo de demonstração navegada da aplicação
+├── clareia-pitch.mp4          # Vídeo de pitch do MVP
 ├── backend/                   # API REST em Java 21 + Spring Boot
-│   ├── Dockerfile
+│   ├── Dockerfile             # Build multi-stage com otimização JVM para Render
 │   ├── pom.xml
 │   ├── README.md
 │   └── src/
@@ -57,10 +73,12 @@ clareia/
 │       │   └── web/           # Controllers REST, DTOs e GlobalExceptionHandler
 │       ├── main/resources/
 │       │   ├── application.yml
+│       │   ├── application-local.yml # Profile opcional com H2 local (sem Docker)
 │       │   └── db/migration/  # V1__init_schema.sql (Flyway)
 │       └── test/              # Testes unitários e de integração (MockMvc)
 └── frontend/                  # Aplicação web em React + TypeScript + Vite
     ├── README.md
+    ├── vercel.json            # Rewrite SPA para deploy na Vercel
     ├── vite.config.ts
     └── src/
         ├── components/        # Layout, primitivos compartilhados e shadcn/ui
@@ -92,11 +110,13 @@ Todas as credenciais e configurações sensíveis ficam fora do código, em um a
    cp .env-example .env
    ```
 2. Ajuste os valores no `.env`:
-   - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` — conexão com o PostgreSQL.
+   - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` — conexão com o PostgreSQL (local ou Neon em produção).
+   - `DB_POOL_MAX_SIZE` / `DB_POOL_MIN_IDLE` — ajuste opcional do pool HikariCP (padrão `5` / `0`, ideal para bancos serverless como o Neon).
+   - `PORT` / `SERVER_PORT` — porta HTTP do backend (`PORT` tem precedência em plataformas como o Render; padrão `8080`).
    - `JWT_SECRET` — chave secreta com **no mínimo 32 bytes** (o backend recusa iniciar se ausente ou curta).
-   - `CORS_ALLOWED_ORIGINS` — origens permitidas (ex.: `http://localhost:5173`).
+   - `CORS_ALLOWED_ORIGINS` — origens permitidas separadas por vírgula (ex.: `http://localhost:5173,https://clareia-dun.vercel.app`).
    - `CLAREIA_DEMO_ENABLED` / `CLAREIA_DEMO_SEED_ON_STARTUP` / `CLAREIA_DEMO_DEFAULT_PASSWORD` — em produção, mantenha os dois primeiros como `false`.
-   - `VITE_API_PROXY_TARGET` / `VITE_API_URL` — integração do Vite com a API.
+   - `VITE_API_PROXY_TARGET` / `VITE_API_URL` — integração do Vite com a API (na Vercel, aponte `VITE_API_URL` para `https://<sua-api-render>/api/v1`).
 
 > **Importante**: nunca commite o arquivo `.env`. Apenas `.env-example` (com dados fictícios) deve ser versionado.
 
@@ -134,6 +154,16 @@ pnpm dev
 Acesse `http://localhost:5173`. O Vite redireciona automaticamente as chamadas `/api/*` para o backend configurado em `VITE_API_PROXY_TARGET`.
 
 *(No Windows com PowerShell restrito, você pode usar `corepack.cmd pnpm install` e `npm.cmd run dev`.)*
+
+---
+
+## Deploy em Produção (Neon + Render + Vercel)
+
+A aplicação está preparada para publicação separada em três camadas gratuitas/serverless:
+
+1. **Banco de dados (Neon):** crie um banco PostgreSQL 16 e use a string JDBC em `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` (as migrações Flyway rodam automaticamente no startup).
+2. **Backend (Render):** publique como **Web Service (Docker)** apontando para `backend/Dockerfile`, configurando `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS=https://clareia-dun.vercel.app`, `CLAREIA_DEMO_ENABLED=false` e `CLAREIA_DEMO_SEED_ON_STARTUP=false`.
+3. **Frontend (Vercel):** importe a pasta `frontend/` como Root Directory (o arquivo `frontend/vercel.json` garante o fallback SPA das rotas do React Router) e defina `VITE_API_URL` com a URL da API no Render seguida de `/api/v1`.
 
 ---
 

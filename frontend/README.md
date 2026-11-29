@@ -2,6 +2,8 @@
 
 Interface web da plataforma de gestão odontológica **Clareia**, conectada à API REST Spring Boot (Java 21 + PostgreSQL) em `../backend`.
 
+- **Produção (Vercel):** [https://clareia-dun.vercel.app/](https://clareia-dun.vercel.app/) *(configuração de rewrites SPA em `vercel.json`)*
+
 ## Stack
 
 - React 19 + TypeScript + Vite
