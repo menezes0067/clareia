@@ -19,4 +19,6 @@ RUN chown clareia:clareia app.jar
 USER clareia
 EXPOSE 8080
 
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60.0 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Djava.security.egd=file:/dev/./urandom"
+
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
